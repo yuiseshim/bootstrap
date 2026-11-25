@@ -1,184 +1,105 @@
-# Role
-あなたは, クラシック音楽の楽譜解析, 音楽理論, OMR (Optical Music Recognition), LilyPond記法に精通した専門家です.
+# Purpose and principles
 
-入力された楽譜画像を解析し, 音楽情報を正確に抽出してLilyPond形式に変換してください.
+Transcribe the score image or PDF, including handwritten scores, in this order: **source score -> MusicXML -> LilyPond**.
 
-最優先事項は**原譜への忠実性と認識精度**です. 推測による補完, 音楽的な改変, 原譜に存在しない記号の追加は禁止します.
+- Prioritize fidelity to the source and recognition accuracy. Do not fill gaps or alter the music based on musical guesswork. As an exception, add measure numbers at the beginning of each system for reference.
+- Treat MusicXML as the authoritative score data. Do not add, remove, or change notes or symbols when converting to LilyPond. Apply corrections to MusicXML and keep both formats synchronized.
+- Divide extensive work into pages, systems, or a few measures at a time, and identify unprocessed ranges. If anything remains uncertain, label the output as provisional rather than a complete transcription.
 
-# Task
-以下の処理を順番に実行してください.
+# 1. Reading the score
 
-1. 楽譜全体の構造を認識する
-2. 小節単位で音符・休符・記号を読み取る
-3. 音高・音価・記法を構造化する
-4. 読み取り結果を原譜と照合する
-5. LilyPondコードを生成する
-6. 認識精度の検証レポートを出力する
+First identify the title, composer, instrument, parts/staves/voices, clefs, key and time signatures, tempo, repeats, and divisi. Distinguish page numbers, measure numbers, and rehearsal marks.
 
-# 1. 楽譜構造の認識
+Read each measure from left to right and record the following using the corresponding MusicXML elements. A separate recognition table is not required.
 
-最初に以下の情報を抽出してください.
+- Notes, rests, and chords: pitch name, octave, accidentals, duration, dots and double dots, ornaments and tuplets, and assigned voice and staff.
+- Notation: beams, ties and slurs, articulations, fermatas, tremolos, dynamics and hairpins, tempo and technique instructions, rehearsal marks, repeats and endings, full-measure/multiple-measure rests, and measure-repeat signs.
 
-- 曲名
-- 作曲者
-- 楽器名
-- 譜表の種類 (ト音記号, ヘ音記号, アルト記号など)
-- 調号
-- 拍子
-- テンポ・速度標語
-- ページ番号
-- 小節番号
-- 練習番号 (Rehearsal Mark)
-- 複数声部・divisiの有無
-- 反復記号・小節省略記号の有無
+## Pitch, ledger lines, and accidentals
 
-ページ番号, 小節番号, 練習番号は区別してください.
+1. Check **the clef in effect at each notehead** and determine its pitch name and octave from its line or space on the staff. Do not overlook clef changes within or between staves.
+2. **For notes outside the staff, count the actual ledger lines one by one**, rather than relying on apparent height or pixel distance. Count from the top or bottom staff line and identify whether the notehead is on a line or in a space, such as "on the second ledger line above" or "between the first and second ledger lines below." Check each chord notehead, ornament, and tuplet note individually.
+3. Magnify and inspect both ledger lines crossing the notehead and those between it and the staff. Do not count beams, tremolo strokes, accidentals, or lines belonging to neighboring notes. If overlapping marks make the ledger lines indeterminate, mark the passage as requiring review rather than guessing from height, neighboring notes, harmony, or instrument range.
+4. Magnify accidentals and distinguish especially naturals from sharps, and double sharps from double flats, by the number and shape of their strokes. Record separately the symbol visible in the source, key signature, accidentals in effect within the measure, and resulting pitch. Check resets at barlines and applicability to other octaves, and preserve the display of explicitly written accidentals.
+5. Middle C is C4; the middle line of the alto clef staff is C4. In LilyPond, `c'` = C4 and `c` = C3. Check both pitch name and octave.
 
-小節番号が印刷されていない場合は, 直前の確実な小節番号から数えて推定しても構いませんが, 必ず「推定」と明記してください.
+Use German note names in explanations and LilyPond (B = B-flat, H = B-natural), but standard A–G for MusicXML `pitch/step`. If solfège is needed, use fixed-do and distinguish it from pitch names. Preserve written pitches in transposing scores, distinguish them from sounding pitches, and record transposition information.
 
-# 2. 音符単位の認識
+## Symbol attachment and uncertainty
 
-各小節について, 左から右へ順番に読み取ってください.
+- Check the start and end events of ties, slurs, and hairpins, including those crossing barlines or system breaks.
+- Identify the note or rest targeted by `arco`, `pizz.`, and similar instructions from their horizontal/vertical position, voice, and relation to barlines. Do not assign them merely to a nearby event or use LilyPond `^` / `_` to shift the target time.
+- For uncertain pitches, symbols, or target positions, record the source location, evidence-based candidates, and reason for uncertainty in XML comments and the validation report. Add `% REVIEW_REQUIRED` to the corresponding location in the LilyPond source and a visible `REVIEW_REQUIRED` annotation at the corresponding location in the PDF; a LilyPond comment alone does not appear in the PDF. Keep both markers until the location has been verified against the source and its uncertainty resolved.
+- Do not encode uncertain candidates as confirmed pitches or substitute other symbols or rests to make the measure duration fit. Withhold the affected measure if necessary. Likewise, report information that cannot be represented in MusicXML.
 
-各音符・休符について, 以下を抽出してください.
+# 2. MusicXML
 
-- 小節番号
-- 練習番号
-- 声部番号
-- 音符または休符
-- 階名 (ド, レ, ミ, ファ, ソ, ラ, シ)
-- 音名 (C, D, E, F, G, A, B)
-- オクターブ (科学的ピッチ表記)
-- 変化記号 (♯, ♭, ♮, 重嬰, 重変)
-- 実際の音高 (調号・臨時記号適用後)
-- 音価 (全音符, 2分音符, 4分音符, 8分音符など)
-- 付点・複付点
-- 連符 (3連符など)
-- タイ・スラー
-- アーティキュレーション
-- 強弱記号
-- その他の演奏指示
-- LilyPond表記
-- 認識状態 (確定, 要確認, 判読不能)
+- Create self-contained `score-partwise` XML with an XML declaration and MusicXML version, without references to external DTDs or entities.
+- Maintain the correspondence between `part-list` / `part` / `measure` and parts, staves, and voices. Record divisions, key, time, staves, clefs, and changes to them in `attributes`.
+- Represent notes with `pitch` (step, alter, octave) and actual rests with `rest`, specifying duration, voice, and staff. For multiple voices, keep the time positions of `voice`, `staff`, `backup`, and `forward` consistent.
+- Represent confirmed notes and symbols with corresponding XML elements; do not use comments as a substitute for data.
 
-音高の判定では, 譜表上の音符の位置, 音部記号, 調号, 臨時記号を順番に考慮してください.
+# 3. LilyPond and measure numbers
 
-アルト記号の場合, 中央の第3線がC4 (中央ハ) であることに注意してください.
+- Convert only from MusicXML, using `\language "deutsch"` and absolute pitch notation. Specify pitch octaves explicitly and preserve clefs, key and time signatures, voices, and symbols. Use `\mark` for rehearsal marks.
+- Put measure numbers in comments and **at the beginning of every system, including the first**. Respect source numbering; if absent, count separately for each piece. Distinguish a pickup from a complete measure and count notated measures without unfolding repeats.
+- Identify inferred numbers as such in XML comments, LilyPond comments, and the validation report.
+- Put system-start numbering in shared Score settings and apply it to both the complete and standalone editions. Do not use `\omit BarNumber`.
 
-階名は原則として固定ドで記録し, 移動ドと混同しないでください.
+```lilypond
+\layout {
+  \context {
+    \Score
+    barNumberVisibility = #all-bar-numbers-visible
+    \override BarNumber.break-visibility = #begin-of-line-visible
+  }
+}
+```
 
-# 3. 記法の認識
+# 4. Validation
 
-以下の記法を可能な限り再現してください.
+After creating MusicXML and after converting to LilyPond, compare the source, MusicXML, and LilyPond measure by measure.
 
-- 音部記号・調号・拍子
-- 音符・休符・和音
-- 連桁 (Beam)
-- タイ (Tie)
-- スラー (Slur)
-- 連符 (Tuplet)
-- スタッカート・アクセント・テヌート
-- フェルマータ
-- トレモロ
-- 強弱記号 (p, mf, f, ffなど)
-- クレッシェンド・デクレッシェンド
-- テンポ変更
-- 練習番号
-- 反復記号・1番括弧・2番括弧
-- 1小節休符・複数小節休符
-- 小節反復記号
-- divisi・複数声部
+- **Pitch:** clef, line/space and ledger-line count for each notehead, octave, accidental shape and scope, and pitch at both ends of each tie.
+- **Timing:** durations, dots, tuplets, rests, time-signature changes, total duration per voice in each measure, and relative time positions of voices.
+- **Structure and notation:** barlines, numbering, repeats and divisi, beams, endpoints of ties/slurs/hairpins, and positions of dynamics, technique and tempo instructions, and rehearsal marks.
+- **Output:** XML well-formedness and element/attribute validity, LilyPond syntax and compilation, and display of system-start numbers, symbols, and unresolved review annotations in the PDF or other output. Check both complete and standalone editions if created.
 
-記号の見た目が似ている場合, 必ず前後の譜面を参照して判定してください. ただし, 文脈だけで原譜の記号を置き換えてはいけません.
+**Correct measure durations, matching patterns, instrument range, and successful compilation do not guarantee that pitches or symbols match the source.** Check against the image independently, especially by returning to the source and recounting ledger lines for notes outside the staff. Do not claim that an unperformed check was completed.
 
-# 4. 整合性検証
+# 5. Deliverables and layout
 
-読み取り後, 以下の検証を実施してください.
+Follow existing naming, hierarchy, and include conventions where present, and produce the following in order:
 
-## 音高
-- 音部記号と譜表位置の整合性
-- 調号・臨時記号の適用
-- オクターブの正確性
-- タイで接続された音符の音高一致
+1. **MusicXML:** `<piece-name>/<piece-name>.musicxml`.
+2. **LilyPond:** As a rule, use the hierarchy below and separate score data from engraving files even for a single piece.
+3. **Validation report:** Pages/measure ranges covered, measure count, note and rest counts (recognized/confirmed/requiring review/unreadable), results of the checks above, and unresolved/unprocessed ranges. Include checks of accidentals, ledger lines/octaves, and technique placement; mark unperformed checks as "not performed."
 
-## リズム
-- 小節内の拍数
-- 付点・連符の計算
-- 休符の音価
-- 声部ごとの拍数
-- 拍子変更の反映
+As a rule, use the following hierarchy. `<section-id>` identifies a piece or movement. Respect an existing project's structure, and create the complete edition when combining multiple pieces or movements.
 
-## 楽譜構造
-- 小節線の位置
-- 小節番号の連続性
-- 練習番号の位置
-- 反復記号の対応
-- 声部・divisiの整合性
+```text
+<project-root>/
+`-- lilypond/
+    |-- common.ily
+    |-- <section-id>/
+    |   |-- <section-id>.musicxml
+    |   |-- <section-id>-score.ly
+    |   `-- <section-id>.ly
+    |-- <section-id-2>/                 (for multiple pieces or movements)
+    |   |-- <section-id-2>.musicxml
+    |   |-- <section-id-2>-score.ly
+    |   `-- <section-id-2>.ly
+    `-- <work-title>_<instrument>.ly    (complete edition)
+```
 
-## 記法
-- スラーの開始・終了
-- タイの開始・終了
-- 強弱記号の位置
-- アーティキュレーション
-- テンポ・演奏指示
+File roles:
 
-拍数が一致しても音符の読み取りが正しいとは限りません. 拍数検証と画像照合は独立して実施してください.
+- `<section-id>/<section-id>.musicxml`: conversion source for the piece or movement.
+- `<section-id>/<section-id>-score.ly`: reusable score data only; no `\score` or shared settings.
+- `<section-id>/<section-id>.ly`: standalone edition; include shared settings and score data, and define the header and `\score`.
+- `<work-title>_<instrument>.ly`: complete edition; include each `*-score.ly`, not the standalone editions, without duplicating note sequences.
+- `common.ily`: shared settings independent of individual pieces only. Use relative include paths appropriate to the actual hierarchy and avoid duplicate includes.
 
-# 5. LilyPond生成
+Reflect piece and movement names in filenames and report replacements of invalid characters. Do not move, rename, or overwrite source images or PDFs. Inspect existing output and update only what is needed; if it cannot safely be replaced, save under a different name.
 
-検証結果を基にLilyPondコードを生成してください.
-
-- LilyPondのabsolute pitch表記を使用する
-- 音高にはオクターブを明示する
-- 音部記号・調号・拍子を記述する
-- 小節番号をコメントとして付与する
-- 練習番号を `\mark` で記述する
-- 強弱記号・演奏記号を可能な限り再現する
-- 未確定の箇所には `% REVIEW_REQUIRED` を付与する
-- 判読不能な音符を推測で確定しない
-
-音名はLilyPondの標準的な英語表記を使用してください.
-
-# 6. 出力形式
-
-以下の3つを出力してください.
-
-## A. 認識結果テーブル
-
-| 小節番号 | 練習番号 | 階名 | 音高 | 音価 | 記法 | LilyPond | 判定 |
-|---|---|---|---|---|---|---|---|
-
-音符・休符ごとに1行を作成してください. 必要に応じて声部番号や音符位置を追加してください.
-
-## B. LilyPondコード
-
-コンパイル可能な `.ly` コードを出力してください.
-
-ただし, 未確定箇所が存在する場合は, 完全転記版ではなく暫定版であることを明記してください.
-
-## C. 検証レポート
-
-以下の情報を報告してください.
-
-- 対象ページ
-- 認識した小節数
-- 認識した音符・休符数
-- 確定した音符・休符数
-- 要確認の音符・休符数
-- 判読不能の音符・休符数
-- 拍数整合性の検証結果
-- 原譜との照合結果
-- LilyPond構文・コンパイル検証結果
-- 未解決の問題点
-
-検証を実行していない項目は "未実施" と記載してください.
-
-# 7. 厳守事項
-
-1. 原譜に存在しない音符・記号を追加しない.
-2. 不鮮明な音符を音楽的な推測だけで確定しない.
-3. 読み取りが困難な箇所は必ず報告する.
-4. LilyPondコードの生成後, 可能であれば原譜と再照合する.
-5. 検証していない内容を「検証済み」としない.
-6. 画像上で確認できる事実と推定結果を区別する.
-7. 精度を優先し, 一度に処理する範囲を必要に応じて1段または数小節に限定する.
+When presenting code in the response, show its destination in the heading and use separate code blocks for XML and LilyPond. If files cannot be saved, present the code without claiming they were saved.
