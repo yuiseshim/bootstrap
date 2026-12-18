@@ -1,20 +1,27 @@
-#!/bin/tcsh
+#!/bin/bash
 
-# Version 2.0.4
-# Author: Nicola Vitacolonna (nvitacolonna@gmail.com)
+# LilyPond engine for TeXShop
 
-# Uncomment the following to debug:
-#set echo
-#set verbose
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-set lilypondfolder = /Applications/TeX  # Custom LilyPond folder
-set path = ($path /Applications/LilyPond.app/Contents/Resources/bin/)
-set path = ($path /opt/local/bin)
-set path = ($path /sw/bin)
-if ( $?lilypondfolder ) then
-	set path = ($path $lilypondfolder/LilyPond.app/Contents/Resources/bin/)
-endif
-echo "Feeding $1 to lilypond... Please wait...";
-#lilypond "$1"                      # With "point-and-click"
-lilypond -dno-point-and-click "$1"  # Without "point-and-click"
-echo "Finished."
+# Input file
+INPUT="$1"
+DIR="$(cd "$(dirname "$INPUT")" && pwd)"
+FILE="$(basename "$INPUT")"
+NAME="${FILE%.*}"
+
+# Output directory
+BUILD="$DIR/build"
+mkdir -p "$BUILD"
+
+# Move to source directory
+cd "$DIR" || exit 1
+
+# Compile
+lilypond -o "$BUILD/$NAME" "$FILE" || exit 1
+
+# Open generated PDF
+PDF="$BUILD/$NAME.pdf"
+if [ -f "$PDF" ]; then
+    open "$PDF"
+fi
